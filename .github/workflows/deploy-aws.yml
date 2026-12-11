@@ -33,6 +33,46 @@ jobs:
 
       - name: Build application
         run: npm run build
+       
+      - name: Diagnose GitHub OIDC Token
+        shell: bash
+        env:
+          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          RESPONSE=$(curl -fsS \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com")
+
+          export OIDC_RESPONSE="$RESPONSE"
+
+          python3 - <<'PY'
+          import os, json, base64
+
+          response = json.loads(os.environ["OIDC_RESPONSE"])
+          token = response["value"]
+
+          header, payload, signature = token.split(".")
+
+          def decode(value):
+              value += "=" * (-len(value) % 4)
+              return json.loads(base64.urlsafe_b64decode(value))
+
+          h = decode(header)
+          p = decode(payload)
+
+          print("OIDC TOKEN DIAGNOSTICS")
+          print(json.dumps({
+              "alg": h.get("alg"),
+              "kid": h.get("kid"),
+              "iss": p.get("iss"),
+              "aud": p.get("aud"),
+              "sub": p.get("sub"),
+              "exp": p.get("exp")
+          }, indent=2))
+          PY
+
 
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
