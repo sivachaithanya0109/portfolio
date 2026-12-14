@@ -4,7 +4,6 @@ name: Deploy Portfolio to AWS
   push:
     branches:
       - master
-  workflow_dispatch:
 
 permissions:
   contents: read
