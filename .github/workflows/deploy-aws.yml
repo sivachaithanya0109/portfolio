@@ -34,12 +34,14 @@ jobs:
       - name: Build application
         run: npm run build
        
+      
       - name: Diagnose GitHub OIDC Token
         shell: bash
-        env:
-          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
         run: |
           set -euo pipefail
+
+          echo "RUNNER UTC TIME:"
+          date -u
 
           RESPONSE=$(curl -fsS \
             -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
@@ -49,6 +51,7 @@ jobs:
 
           python3 - <<'PY'
           import os, json, base64
+          from datetime import datetime, timezone
 
           response = json.loads(os.environ["OIDC_RESPONSE"])
           token = response["value"]
@@ -62,16 +65,31 @@ jobs:
           h = decode(header)
           p = decode(payload)
 
-          print("OIDC TOKEN DIAGNOSTICS")
+          now = datetime.now(timezone.utc)
+
+          def utc(value):
+              if value is None:
+                  return None
+              return datetime.fromtimestamp(
+                  value, timezone.utc
+              ).isoformat()
+
           print(json.dumps({
+              "runner_utc": now.isoformat(),
               "alg": h.get("alg"),
               "kid": h.get("kid"),
               "iss": p.get("iss"),
               "aud": p.get("aud"),
               "sub": p.get("sub"),
-              "exp": p.get("exp")
+              "iat": utc(p.get("iat")),
+              "nbf": utc(p.get("nbf")),
+              "exp": utc(p.get("exp")),
+              "expired": (
+                  now.timestamp() > p.get("exp", 0) + 300
+              )
           }, indent=2))
           PY
+
 
 
       - name: Configure AWS Credentials
